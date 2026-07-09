@@ -1,0 +1,14 @@
+__pycache__/
+*.py[cod]
+*.egg-info/
+build/
+dist/
+.pytest_cache/
+.venv/
+
+# experiment outputs
+runs/
+checkpoints/
+lightning_logs/
+logs/
+*.ckpt

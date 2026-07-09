@@ -1,0 +1,39 @@
+# ColliderML ttbar pu200, pixel system only (detector codes 0/1/2).
+experiment_name: colliderml-pixel-mamba
+
+data:
+  dataset: colliderml
+  data_dir: /ourdisk/hpc/ouhep/jburzyns/dont_archive/ColliderML
+  colliderml_dataset_id: CERN__ColliderML-Release-1
+  colliderml_channel: ttbar
+  colliderml_pileup: pu200
+  colliderml_split: train
+  colliderml_detectors: [0, 1, 2]   # pixel endcap -z, barrel, endcap +z
+  colliderml_primary_only: true
+  min_pt: 1.0            # GeV
+  min_track_hits: 3
+  # Pixel envelope: r < ~175 mm, |z| < ~1525 mm
+  r_scale: 200.0
+  z_scale: 1600.0
+  eta_scale: 4.0
+  hit_order: eta         # SSM sequence ordering: "eta" or "phi"
+  val_fraction: 0.1
+
+model:
+  d_model: 128
+  n_layers: 8
+  n_regions: 3           # detector codes 0/1/2
+  n_layer_ids: 15        # layer_id 2..16 -> 0..14
+  mamba_d_state: 16
+  mamba_d_conv: 4
+  mamba_expand: 2
+  n_decoder_layers: 4
+  n_track_queries: 512
+  d_mask: 64
+
+training:
+  lr: 1.0e-4
+  weight_decay: 1.0e-4
+  max_epochs: 50
+  warmup_steps: 1000
+  num_workers: 4

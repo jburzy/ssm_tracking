@@ -1,0 +1,46 @@
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[project]
+name = "ssm-tracking"
+version = "0.1.0"
+description = "Mamba SSM models for charged-particle track reconstruction from detector hits"
+readme = "README.md"
+requires-python = ">=3.10"
+license = { text = "MIT" }
+authors = [{ name = "Jackson Burzynski", email = "jacksonburzynski@gmail.com" }]
+dependencies = [
+    "numpy",
+    "pandas",
+    "polars",
+    "pyarrow",
+    "scipy",
+    "pyyaml",
+    "torch>=2.0",
+    "lightning>=2.0",
+    "tensorboard",
+    "matplotlib",
+    "mplhep",
+]
+
+[project.optional-dependencies]
+# mamba-ssm needs torch present at build time; install with:
+#   pip install ssm-tracking[mamba] --no-build-isolation
+# The torch pin keeps us inside the range covered by prebuilt mamba-ssm /
+# causal-conv1d wheels (torch 2.6-2.10 as of mamba-ssm 2.3.2); newer torch
+# triggers a very slow from-source CUDA build that needs nvcc.
+mamba = ["torch>=2.6,<2.11", "causal-conv1d>=1.2", "mamba-ssm>=2.0"]
+comet = ["comet-ml"]
+test = ["pytest"]
+
+[project.scripts]
+ssm-tracking-train = "ssm_tracking.train:main"
+ssm-tracking-eval = "ssm_tracking.evaluate:main"
+ssm-tracking-plot = "ssm_tracking.plotting:main"
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/ssm_tracking"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
