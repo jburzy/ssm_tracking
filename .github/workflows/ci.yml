@@ -1,0 +1,34 @@
+name: CI
+
+on:
+  push:
+    branches: [main, master]
+  pull_request:
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    strategy:
+      matrix:
+        python-version: ["3.10", "3.12"]
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: ${{ matrix.python-version }}
+          cache: pip
+
+      - name: Install CPU torch
+        # CPU wheel (~200 MB) instead of the multi-GB CUDA build; the CUDA
+        # test and the mamba-ssm kernels are skipped on GPU-less runners.
+        run: pip install torch --index-url https://download.pytorch.org/whl/cpu
+
+      - name: Install package
+        run: pip install -e ".[test]"
+
+      - name: Run tests
+        # Dataset integration tests skip automatically (data dirs absent);
+        # the full-model CUDA test skips (no GPU). Everything else runs.
+        run: pytest -v
