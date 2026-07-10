@@ -15,20 +15,25 @@ data:
   val_fraction: 0.1
 
 model:
-  d_model: 128
+  d_model: 256           # was 128; paper-scale model
   n_layers: 8
   n_regions: 3           # volumes 7/8/9
   n_layer_ids: 7         # layer_id 2..14 (even) -> 0..6
-  mamba_d_state: 16
+  mamba_d_state: 64      # was 16; capacity for dense-barrel track hypotheses
   mamba_d_conv: 4
   mamba_expand: 2
   n_decoder_layers: 4
-  n_track_queries: 512
+  n_track_queries: 2048  # above the ~1400-target maximum at min_pt=1 GeV
   d_mask: 64
 
 training:
-  lr: 1.0e-4
-  weight_decay: 1.0e-4
+  optimizer: lion        # sign-momentum; needs smaller lr/wd than AdamW
+  lr: 5.0e-5             # one-cycle peak (paper: 1e-5 -> 5e-5 -> 1e-5)
+  lr_schedule: onecycle
+  onecycle_div_factor: 5.0
+  weight_decay: 1.0e-5
   max_epochs: 50
-  warmup_steps: 1000
-  num_workers: 4
+  warmup_steps: 1000     # unused with onecycle
+  lambda_mask_focal: 25.0    # was 100; give Dice 4x more relative voice
+  val_check_interval: 0.25   # validate + checkpoint 4x per epoch
+  num_workers: 8

@@ -62,18 +62,35 @@ class SSMTrackingModule(LightningModule):
         return loss
 
     def configure_optimizers(self):
-        opt = torch.optim.AdamW(
-            self.parameters(),
-            lr=self.cfg.training.lr,
-            weight_decay=self.cfg.training.weight_decay,
-        )
+        tcfg = self.cfg.training
+        # getattr default "adamw": checkpoints from before this field existed
+        # were trained with AdamW and should resume with it
+        if getattr(tcfg, "optimizer", "adamw") == "lion":
+            from lion_pytorch import Lion
+            opt = Lion(self.parameters(), lr=tcfg.lr,
+                       weight_decay=tcfg.weight_decay)
+        else:
+            opt = torch.optim.AdamW(
+                self.parameters(), lr=tcfg.lr, weight_decay=tcfg.weight_decay
+            )
 
-        warmup = self.cfg.training.warmup_steps
+        # getattr defaults keep checkpoints from before these fields loadable
+        if getattr(tcfg, "lr_schedule", "warmup") == "onecycle":
+            scheduler = torch.optim.lr_scheduler.OneCycleLR(
+                opt,
+                max_lr=tcfg.lr,
+                total_steps=int(self.trainer.estimated_stepping_batches),
+                div_factor=getattr(tcfg, "onecycle_div_factor", 5.0),
+                final_div_factor=1.0,  # end where we started
+            )
+        else:
+            warmup = tcfg.warmup_steps
 
-        def lr_lambda(step: int) -> float:
-            return min(1.0, float(step + 1) / warmup) if warmup > 0 else 1.0
+            def lr_lambda(step: int) -> float:
+                return min(1.0, float(step + 1) / warmup) if warmup > 0 else 1.0
 
-        scheduler = torch.optim.lr_scheduler.LambdaLR(opt, lr_lambda)
+            scheduler = torch.optim.lr_scheduler.LambdaLR(opt, lr_lambda)
+
         return {
             "optimizer": opt,
             "lr_scheduler": {"scheduler": scheduler, "interval": "step"},

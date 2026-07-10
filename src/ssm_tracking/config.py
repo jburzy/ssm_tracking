@@ -108,6 +108,13 @@ class TrainingConfig:
     # Run validation (and checkpointing) this often: fraction of an epoch
     # (float < 1.0) or every epoch (1.0). Long epochs want e.g. 0.25.
     val_check_interval: float = 1.0
+    # Optimizer: "lion" (default; sign-momentum — use ~2-5x smaller lr and
+    # smaller weight decay than AdamW) or "adamw"
+    optimizer: str = "lion"
+    # LR schedule: "warmup" (linear warmup, then constant) or "onecycle"
+    # (rise from lr/div_factor to lr, anneal back; peak lr = lr)
+    lr_schedule: str = "warmup"
+    onecycle_div_factor: float = 5.0
     # Normalisation scales for [d0(mm), z0(mm), theta, phi, q/p(GeV^-1)]
     param_norm: List[float] = field(
         default_factory=lambda: [50.0, 200.0, 3.14159, 3.14159, 2.0]
