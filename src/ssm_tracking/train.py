@@ -93,6 +93,7 @@ def build_trainer(cfg: ExperimentConfig, devices: int = 1) -> L.Trainer:
 
     return L.Trainer(
         logger=build_logger(cfg),
+        val_check_interval=cfg.training.val_check_interval,
         max_epochs=cfg.training.max_epochs,
         precision="bf16-mixed" if cfg.training.mixed_precision else "32",
         gradient_clip_val=cfg.training.grad_clip,

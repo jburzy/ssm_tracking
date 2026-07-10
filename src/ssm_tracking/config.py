@@ -102,6 +102,12 @@ class TrainingConfig:
     lambda_mask_focal: float = 100.0
     lambda_param: float = 1.0
     no_track_weight: float = 0.1
+    # Alpha class balancing in the focal mask loss: true hits weighted by
+    # alpha, background by (1 - alpha). None = off (legacy behaviour).
+    focal_alpha: Optional[float] = None
+    # Run validation (and checkpointing) this often: fraction of an epoch
+    # (float < 1.0) or every epoch (1.0). Long epochs want e.g. 0.25.
+    val_check_interval: float = 1.0
     # Normalisation scales for [d0(mm), z0(mm), theta, phi, q/p(GeV^-1)]
     param_norm: List[float] = field(
         default_factory=lambda: [50.0, 200.0, 3.14159, 3.14159, 2.0]

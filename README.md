@@ -413,6 +413,22 @@ particles/tracks parquet with realistic shapes (pT turn-on, η degradation,
 low-pT fakes) into `--input` first — useful for iterating on style without
 a trained model.
 
+Examples of the current style are checked in under
+[`docs/example_plots/`](docs/example_plots/):
+[`toy/`](docs/example_plots/toy/) (generated toy data) and
+[`smoke_test/`](docs/example_plots/smoke_test/) (a real evaluation of the
+2-epoch TrackML smoke-test checkpoint — undertrained by construction, useful
+as a reference for what the diagnostics look like at a failure mode).
+Regenerate the toy set after style changes with:
+
+```bash
+ssm-tracking-plot --toy --input /tmp/toy_eval --output docs/example_plots/toy --rlabel "toy data"
+```
+
+| | |
+|---|---|
+| ![eff vs pt](docs/example_plots/toy/eff_vs_pt.png) | ![eff vs eta](docs/example_plots/toy/eff_vs_eta.png) |
+
 ---
 
 ## Tests

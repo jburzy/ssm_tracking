@@ -59,7 +59,11 @@ def _parse_args() -> argparse.Namespace:
     p.add_argument("--output", default="eval_out")
     p.add_argument("--split", choices=["val", "train"], default="val")
     p.add_argument("--max-events", type=int, default=None,
-                   help="Cap on dataset events (before the train/val split)")
+                   help="Cap on dataset events (before the train/val split). "
+                        "WARNING: changes the split vs. training — prefer "
+                        "--limit, which keeps the split intact.")
+    p.add_argument("--limit", type=int, default=None,
+                   help="Evaluate at most this many events of the chosen split")
     p.add_argument("--class-threshold", type=float, default=0.5)
     p.add_argument("--mask-threshold", type=float, default=0.5)
     p.add_argument("--num-workers", type=int, default=2)
@@ -85,9 +89,11 @@ def main():
     dm.setup()
     loader = dm.val_dataloader() if args.split == "val" else dm.train_dataloader()
 
-    particle_rows, track_rows = [], []
+    particle_rows, track_rows, query_rows = [], [], []
     with torch.no_grad():
         for i, batch in enumerate(loader):
+            if args.limit is not None and i >= args.limit:
+                break
             batch = {k: v.to(device) for k, v in batch.items()}
             class_logits, pred_params, mask_logits = model(batch)[-1]
 
@@ -101,7 +107,8 @@ def main():
 
             m = match_event(hit_pred, hit_true, n_true, n_reco=len(query_idx))
 
-            true_kin = _kinematics(batch["track_params"].cpu().numpy())
+            true_params = batch["track_params"].cpu().numpy()
+            true_kin = _kinematics(true_params)
             particle_rows.append(pd.DataFrame({
                 "event_id": event_id,
                 "pt": true_kin["pt"], "eta": true_kin["eta"],
@@ -111,15 +118,44 @@ def main():
                 "matched_perfect": m.truth_matched_perfect,
             }))
 
-            pred_kin = _kinematics(pred_params[query_idx].cpu().numpy())
+            # every query's class score (rejected ones included) — for
+            # threshold diagnostics
+            all_scores = torch.sigmoid(class_logits.squeeze(-1)).cpu().numpy()
+            accepted_mask = np.zeros(len(all_scores), dtype=bool)
+            accepted_mask[query_idx] = True
+            query_rows.append(pd.DataFrame({
+                "event_id": event_id,
+                "class_score": all_scores,
+                "accepted": accepted_mask,
+            }))
+
+            raw_pred = pred_params[query_idx].cpu().numpy()   # (P, 5)
+            pred_kin = _kinematics(raw_pred)
+
+            # parameter residuals (pred - true) for DM-matched tracks
+            resid = np.full((len(query_idx), 5), np.nan, dtype=np.float64)
+            resid_pt_rel = np.full(len(query_idx), np.nan, dtype=np.float64)
+            has_match = m.reco_matched_truth >= 0
+            mt = m.reco_matched_truth[has_match]
+            resid[has_match] = raw_pred[has_match] - true_params[mt]
+            resid_pt_rel[has_match] = (
+                pred_kin["pt"][has_match] - true_kin["pt"][mt]
+            ) / np.clip(true_kin["pt"][mt], 1e-8, None)
+
             track_rows.append(pd.DataFrame({
                 "event_id": event_id,
                 "pred_pt": pred_kin["pt"], "pred_eta": pred_kin["eta"],
                 "n_hits": m.reco_n_hits,
+                "class_score": all_scores[query_idx],
+                "purity": m.reco_purity,
+                "completeness": m.reco_completeness,
                 "matched_dm": m.reco_matched_dm,
                 "matched_perfect": m.reco_matched_perfect,
                 "is_fake": m.reco_is_fake,
                 "is_duplicate": m.reco_is_duplicate,
+                "resid_d0": resid[:, 0], "resid_z0": resid[:, 1],
+                "resid_theta": resid[:, 2], "resid_phi": resid[:, 3],
+                "resid_qop": resid[:, 4], "resid_pt_rel": resid_pt_rel,
             }))
 
             if (i + 1) % 25 == 0:
@@ -127,11 +163,13 @@ def main():
 
     particles = pd.concat(particle_rows, ignore_index=True)
     tracks = pd.concat(track_rows, ignore_index=True)
+    queries = pd.concat(query_rows, ignore_index=True)
 
     out = Path(args.output)
     out.mkdir(parents=True, exist_ok=True)
     particles.to_parquet(out / "particles.parquet")
     tracks.to_parquet(out / "tracks.parquet")
+    queries.to_parquet(out / "queries.parquet")
 
     summary = {
         "n_events": int(particles["event_id"].nunique()),

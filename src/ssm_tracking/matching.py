@@ -82,6 +82,9 @@ class EventMatching:
     reco_matched_perfect: np.ndarray   # bool
     reco_is_fake: np.ndarray           # bool — no majority particle
     reco_is_duplicate: np.ndarray      # bool — extra reco of a particle
+    reco_purity: np.ndarray            # float — best overlap / reco hits
+    reco_completeness: np.ndarray      # float — best overlap / that particle's hits
+    reco_matched_truth: np.ndarray     # int — DM-matched truth index or -1
 
 
 def match_event(
@@ -103,12 +106,16 @@ def match_event(
     reco_pm = np.zeros(n_reco, dtype=bool)
     reco_fake = np.ones(n_reco, dtype=bool)
     reco_dup = np.zeros(n_reco, dtype=bool)
+    reco_purity = np.zeros(n_reco, dtype=np.float64)
+    reco_completeness = np.zeros(n_reco, dtype=np.float64)
+    reco_matched_truth = np.full(n_reco, -1, dtype=np.int64)
 
     both = (hit_pred >= 0) & (hit_true >= 0)
     if n_true == 0 or n_reco == 0 or not both.any():
         return EventMatching(
             truth_dm, truth_pm, truth_n_hits,
             reco_n_hits, reco_dm, reco_pm, reco_fake, reco_dup,
+            reco_purity, reco_completeness, reco_matched_truth,
         )
 
     # Sparse (reco, truth) overlap counts
@@ -125,6 +132,18 @@ def match_event(
     dm_pair = reco_majority & truth_majority
     truth_dm[tk[dm_pair]] = True
     reco_dm[pk[dm_pair]] = True
+    reco_matched_truth[pk[dm_pair]] = tk[dm_pair]
+
+    # Per-reco best pair (largest overlap) -> purity / completeness
+    order_best = np.lexsort((-overlap, pk))
+    first_of_reco = np.ones(len(order_best), dtype=bool)
+    sorted_p = pk[order_best]
+    first_of_reco[1:] = sorted_p[1:] != sorted_p[:-1]
+    best = order_best[first_of_reco]
+    reco_purity[pk[best]] = overlap[best] / np.maximum(reco_n_hits[pk[best]], 1)
+    reco_completeness[pk[best]] = (
+        overlap[best] / np.maximum(truth_n_hits[tk[best]], 1)
+    )
 
     pm_pair = (overlap == reco_n_hits[pk]) & (overlap == truth_n_hits[tk])
     truth_pm[tk[pm_pair]] = True
@@ -148,4 +167,5 @@ def match_event(
     return EventMatching(
         truth_dm, truth_pm, truth_n_hits,
         reco_n_hits, reco_dm, reco_pm, reco_fake, reco_dup,
+        reco_purity, reco_completeness, reco_matched_truth,
     )

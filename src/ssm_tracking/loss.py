@@ -72,7 +72,14 @@ def _dice_loss(logits: torch.Tensor, true_masks: torch.Tensor,
 
 
 def _focal_bce_loss(logits: torch.Tensor, true_masks: torch.Tensor,
-                    gamma: float = 2.0, chunk: int = 32) -> torch.Tensor:
+                    gamma: float = 2.0, alpha: float | None = None,
+                    chunk: int = 32) -> torch.Tensor:
+    """Focal BCE with optional alpha class balancing.
+
+    alpha weights true hits by alpha and background hits by (1 - alpha);
+    with ~20 positives in ~60k hits, alpha ~0.9 raises the price of the
+    "predict nothing" solution. None = unweighted (legacy behaviour).
+    """
     M = logits.shape[0]
     if M == 0:
         return logits.sum() * 0.0
@@ -83,7 +90,10 @@ def _focal_bce_loss(logits: torch.Tensor, true_masks: torch.Tensor,
         pred = torch.sigmoid(lg)
         ce = F.binary_cross_entropy_with_logits(lg, tm, reduction="none")
         p_t = pred * tm + (1 - pred) * (1 - tm)
-        total = total + (ce * (1 - p_t) ** gamma).mean(dim=-1).sum()
+        focal = ce * (1 - p_t) ** gamma
+        if alpha is not None:
+            focal = focal * (alpha * tm + (1 - alpha) * (1 - tm))
+        total = total + focal.mean(dim=-1).sum()
     return total / M
 
 
@@ -93,6 +103,7 @@ class TrackingLoss(nn.Module):
         self.lambda_class = train_cfg.lambda_class
         self.lambda_mask_dice = train_cfg.lambda_mask_dice
         self.lambda_mask_focal = train_cfg.lambda_mask_focal
+        self.focal_alpha = train_cfg.focal_alpha
         self.lambda_param = train_cfg.lambda_param
         self.no_track_weight = train_cfg.no_track_weight
         self.register_buffer(
@@ -153,7 +164,9 @@ class TrackingLoss(nn.Module):
 
         loss_mask = (
             self.lambda_mask_dice * _dice_loss(mask_logits[row_idx], true_masks[col_idx])
-            + self.lambda_mask_focal * _focal_bce_loss(mask_logits[row_idx], true_masks[col_idx])
+            + self.lambda_mask_focal * _focal_bce_loss(
+                mask_logits[row_idx], true_masks[col_idx], alpha=self.focal_alpha
+            )
         )
 
         norm = self.param_norm.to(device)

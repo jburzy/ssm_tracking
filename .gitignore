@@ -11,4 +11,6 @@ runs/
 checkpoints/
 lightning_logs/
 logs/
+docs/
+plots/
 *.ckpt
