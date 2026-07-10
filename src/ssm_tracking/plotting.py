@@ -256,6 +256,43 @@ def plot_truth_distribution(particles: pd.DataFrame, xvar: str,
     plt.close(fig)
 
 
+# reconstructed-track categories for the property plots
+_RECO_CATEGORIES = [
+    ("matched_dm", "DM matched", "#1f77b4"),
+    ("matched_perfect", "Perfect match", "#2ca02c"),
+    ("is_duplicate", "Duplicates", "#ff7f0e"),
+    ("is_fake", "Fakes", "#d62728"),
+]
+
+
+def plot_reco_property(tracks: pd.DataFrame, xvar: str, bins: np.ndarray,
+                       xlabel: str, out: Path, rlabel: str | None = None,
+                       logx: bool = False):
+    """Distribution of a reconstructed-track property by matching category.
+
+    Categories overlap by construction (perfect ⊂ DM); duplicates and fakes
+    are disjoint from DM.
+    """
+    fig, ax = plt.subplots(figsize=(9, 7))
+    for col, label, color in _RECO_CATEGORIES:
+        vals = tracks.loc[tracks[col], xvar]
+        if len(vals):
+            _step_hist(ax, vals, bins, label, color)
+    ax.set_yscale("log")
+    ax.set_xlim(bins[0], bins[-1])
+    ymin, ymax = ax.get_ylim()
+    ax.set_ylim(max(ymin, 0.5), ymax * 30)
+    if logx:
+        ax.set_xscale("log")
+    ax.set_xlabel(xlabel)
+    ax.set_ylabel("Reconstructed tracks")
+    ax.legend(loc="upper right", fontsize=15)
+    _label(ax, rlabel=rlabel)
+    fig.savefig(out.with_suffix(".pdf"), bbox_inches="tight")
+    fig.savefig(out.with_suffix(".png"), bbox_inches="tight", dpi=150)
+    plt.close(fig)
+
+
 def _binned_mean(x: np.ndarray, y: np.ndarray, bins: np.ndarray):
     """Per-bin mean and standard error of y; nan for empty bins."""
     idx = np.digitize(x, bins) - 1
@@ -365,6 +402,13 @@ def make_all_plots(indir: Path, outdir: Path, rlabel: str | None,
     plot_truth_distribution(particles, "pt", np.geomspace(1.0, 50.0, 26),
                             r"Truth $p_\mathrm{T}$ [GeV]",
                             outdir / "truth_pt", rlabel, logx=True)
+    plot_truth_distribution(particles, "phi", np.linspace(-3.2, 3.2, 33),
+                            r"Truth $\phi$", outdir / "truth_phi", rlabel)
+    if "d0" in particles:
+        plot_truth_distribution(particles, "d0", np.linspace(-10.0, 10.0, 41),
+                                r"Truth $d_0$ [mm]", outdir / "truth_d0", rlabel)
+        plot_truth_distribution(particles, "z0", np.linspace(-200.0, 200.0, 41),
+                                r"Truth $z_0$ [mm]", outdir / "truth_z0", rlabel)
 
     plot_efficiency(particles, "pt", pt_bins,
                     r"Truth $p_\mathrm{T}$ [GeV]",
@@ -393,6 +437,24 @@ def make_all_plots(indir: Path, outdir: Path, rlabel: str | None,
             plot_purity_completeness(tracks, outdir / "purity_completeness", rlabel)
         plot_nhits(particles, tracks, outdir / "nhits", rlabel)
         plot_nhits_vs_eta(particles, tracks, outdir / "nhits_vs_eta", rlabel)
+
+        # reconstructed-track properties by matching category
+        plot_reco_property(tracks, "pred_pt", np.geomspace(1.0, 50.0, 26),
+                           r"Reconstructed $p_\mathrm{T}$ [GeV]",
+                           outdir / "reco_pt", rlabel, logx=True)
+        plot_reco_property(tracks, "pred_eta", np.linspace(-4.0, 4.0, 33),
+                           r"Reconstructed $\eta$", outdir / "reco_eta", rlabel)
+        if "pred_phi" in tracks:
+            plot_reco_property(tracks, "pred_phi", np.linspace(-3.2, 3.2, 33),
+                               r"Reconstructed $\phi$",
+                               outdir / "reco_phi", rlabel)
+        if "pred_d0" in tracks:
+            plot_reco_property(tracks, "pred_d0", np.linspace(-10.0, 10.0, 41),
+                               r"Reconstructed $d_0$ [mm]",
+                               outdir / "reco_d0", rlabel)
+            plot_reco_property(tracks, "pred_z0", np.linspace(-200.0, 200.0, 41),
+                               r"Reconstructed $z_0$ [mm]",
+                               outdir / "reco_z0", rlabel)
         if "resid_d0" in tracks:
             plot_residuals(tracks, outdir / "residuals", rlabel)
 
@@ -420,6 +482,8 @@ def make_toy(outdir: Path, n_particles: int = 50_000, seed: int = 0):
     particles = pd.DataFrame({
         "event_id": rng.integers(0, 100, n_particles),
         "pt": pt, "eta": eta, "phi": phi,
+        "d0": rng.normal(0, 1.0, n_particles),
+        "z0": rng.normal(0, 50.0, n_particles),
         "q": rng.choice([-1.0, 1.0], n_particles),
         "n_hits": n_hits,
         "matched_dm": matched_dm, "matched_perfect": matched_pm,
@@ -466,6 +530,14 @@ def make_toy(outdir: Path, n_particles: int = 50_000, seed: int = 0):
     tracks = pd.DataFrame({
         "event_id": rng.integers(0, 100, n_reco),
         "pred_pt": pred_pt, "pred_eta": pred_eta,
+        "pred_phi": rng.uniform(-np.pi, np.pi, n_reco),
+        # matched tracks: truth-like perigees; fakes: broader spread
+        "pred_d0": np.concatenate([
+            rng.normal(0, 1.2, n_match), rng.normal(0, 4.0, n_fake)
+        ]),
+        "pred_z0": np.concatenate([
+            rng.normal(0, 55.0, n_match), rng.normal(0, 120.0, n_fake)
+        ]),
         "n_hits": rng.integers(3, 12, n_reco),
         "class_score": class_score,
         "purity": purity, "completeness": completeness,

@@ -113,6 +113,7 @@ def main():
                 "event_id": event_id,
                 "pt": true_kin["pt"], "eta": true_kin["eta"],
                 "phi": true_kin["phi"], "q": true_kin["q"],
+                "d0": true_params[:, 0], "z0": true_params[:, 1],
                 "n_hits": m.truth_n_hits,
                 "matched_dm": m.truth_matched_dm,
                 "matched_perfect": m.truth_matched_perfect,
@@ -145,6 +146,8 @@ def main():
             track_rows.append(pd.DataFrame({
                 "event_id": event_id,
                 "pred_pt": pred_kin["pt"], "pred_eta": pred_kin["eta"],
+                "pred_phi": pred_kin["phi"],
+                "pred_d0": raw_pred[:, 0], "pred_z0": raw_pred[:, 1],
                 "n_hits": m.reco_n_hits,
                 "class_score": all_scores[query_idx],
                 "purity": m.reco_purity,
